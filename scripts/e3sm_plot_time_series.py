@@ -528,6 +528,9 @@ def plot_time_series(inputs):
 
             # Time series data can be either averaged or summed over each month of the year.
             df, column = read_file_into_single_variable_dataframe(file, variable, start_year, end_year, multiplier, return_column=True)
+            # Skip this file for this variable if it has no matching data (e.g., variable absent from this particular file).
+            if df.empty or column is None:
+                continue
             if monthly_aggregation_type == 'mean':
                 y = df.groupby('Year', as_index=False).mean()[column]
             elif monthly_aggregation_type == 'sum':
@@ -570,6 +573,9 @@ def plot_time_series(inputs):
             if monthly_time_series_plot:
                 df = read_file_into_single_variable_dataframe(file, variable, monthly_time_series_start_year, 
                                                                 monthly_time_series_end_year, multiplier, return_column=False)
+                # Skip this file for this variable if it has no matching data (e.g., variable absent from this particular file).
+                if df.empty:
+                    continue
                 y = df.groupby('Month', as_index=False).mean()[column]
                 x = (df.groupby('Month', as_index=False).mean()['Month']).to_numpy()
                 if plot_percent_difference:
@@ -611,11 +617,15 @@ def plot_time_series(inputs):
                     error = df[columns].std(axis=1)*std_multiplier
                     axis.fill_between(x, y-error, y+error, color='k', alpha=error_bars_alpha)
             # Perform t-test to compare the entire annual or monthly time series in the first file (assumed to be control) vs. other files.
-            if not df.empty:
+            # Guard against 'column' being None (e.g., when the variable is missing from every file for this time_index).
+            if not df.empty and column is not None and f'{column}_0' in df.columns:
                 control_data = df[column + '_0']
                 for file_index in range(1, num_files):
                     output_file = output_files[file_index]
-                    test_data = df[column + f'_{file_index}']
+                    test_column = column + f'_{file_index}'
+                    if test_column not in df.columns:
+                        continue
+                    test_data = df[test_column]
                     ttest = stats.ttest_ind(control_data, test_data)
                     print_p_values(ttest, variable, p_value_threshold, p_value_file, output_file, p_value_file_print_only_if_below_threshold)
 
