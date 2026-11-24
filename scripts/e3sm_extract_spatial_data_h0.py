@@ -166,7 +166,10 @@ def extract_spatial_data_from_netcdf_files(inputs):
 
     # Collect the NetCDF files (one for each month between the start and end years) in an xarray Dataset and store only the specified variables.
     print(f"Opening {len(netcdf_files)} file(s) with xarray...")
-    ds = xr.open_mfdataset(netcdf_files, decode_times=True, combine='nested', concat_dim='time', data_vars='minimal', parallel=True, compat='no_conflicts')[variables]
+    # Each output is already processed in a multiprocessing worker. Avoid a
+    # second Dask/thread layer around netCDF4 handles inside those workers.
+    ds = xr.open_mfdataset(netcdf_files, decode_times=True, combine='nested', concat_dim='time', data_vars='minimal',
+                           parallel=False, compat='no_conflicts')[variables]
     
     # Shift output back by one month to get rid of the extra month (January in the next year after end_year) that somehow gets added.
     ds['time'] = xr.CFTimeIndex(ds.get_index('time').shift(-1, 'ME'))
@@ -197,6 +200,7 @@ def extract_spatial_data_from_netcdf_files(inputs):
     # Write the Dataset to a NetCDF file.
     print(f"Writing output to '{output_file}'...")
     ds.to_netcdf(output_file, mode='w')
+    ds.close()
 
     # Print the time needed to create the smaller NetCDF file.
     end_time = time.time()
